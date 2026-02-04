@@ -1,6 +1,6 @@
 # diceWise
 
-Small Ruby on Rails app to simulate rolling D6 dice, with user authentication and persistent, user-specific roll history.
+Small Ruby on Rails and React app to simulate rolling D6 dice, with user authentication and persistent, user-specific roll history.
 
 ## Features
 - User registration and login (Devise)
