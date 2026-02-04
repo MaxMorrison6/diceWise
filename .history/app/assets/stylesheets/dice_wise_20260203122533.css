@@ -1,0 +1,30 @@
+:root{
+  --bg:#0f1724; /* deep navy */
+  --card:#0b1220;
+  --muted:#9aa4b2;
+  --accent:#7c3aed; /* violet */
+  --glass: rgba(255,255,255,0.04);
+}
+html,body,#dice-root{height:100%;}
+body{background:linear-gradient(180deg,#071020 0%, #0c1630 100%); color:#e6eef8; font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; margin:0}
+.dw-container{max-width:880px;margin:44px auto;padding:28px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:12px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+.dw-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dw-controls{display:flex;align-items:center;gap:12px}
+.dw-input{width:84px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+.dw-btn{background:linear-gradient(90deg,var(--accent),#4f46e5);padding:10px 14px;border-radius:10px;border:none;color:white;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(124,58,237,0.18);transition:transform .12s ease, box-shadow .12s}
+.dw-btn:active{transform:translateY(1px)}
+.dw-main{display:flex;gap:20px;margin-top:18px}
+.dw-dice{flex:1;background:rgba(255,255,255,0.02);padding:18px;border-radius:10px}
+.die{font-size:56px;display:inline-flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);box-shadow:0 8px 20px rgba(3,7,18,0.5);}
+.dw-total{margin-top:12px;color:var(--muted);font-weight:700}
+.dw-history{width:320px;background:rgba(255,255,255,0.02);padding:14px;border-radius:10px;max-height:420px;overflow:auto}
+.history-item{display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:8px;background:linear-gradient(180deg,transparent,rgba(255,255,255,0.01));}
+.history-rolls{display:flex;gap:8px;align-items:center}
+.history-total{color:var(--muted);font-size:13px}
+.muted{color:var(--muted)}
+
+/* responsive */
+@media(max-width:780px){
+  .dw-main{flex-direction:column}
+  .dw-history{width:100%}
+}

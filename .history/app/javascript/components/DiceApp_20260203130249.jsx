@@ -1,0 +1,217 @@
+import React, { useState } from "react";
+
+const DICE_GLYPHS = {
+  1: "\u2680",
+  2: "\u2681",
+  3: "\u2682",
+  4: "\u2683",
+  5: "\u2684",
+  6: "\u2685",
+};
+
+export default function DiceApp() {
+  const [count, setCount] = useState(1);
+  const [result, setResult] = useState(null);
+  const [hitThreshold, setHitThreshold] = useState(3);
+  const [woundThreshold, setWoundThreshold] = useState(3);
+  const [staged, setStaged] = useState({ attacks: [], woundRolls: [], wounds: [], total: 0, showHits: false });
+  const [history, setHistory] = useState([]);
+
+  // Get CSRF token from meta tag
+  const getCsrfToken = () => {
+    const token = document.querySelector('meta[name="csrf-token"]');
+    return token ? token.getAttribute('content') : '';
+  };
+
+  async function rollAttacks(){
+    const res = await fetch(`/dice/attack?count=${count}`);
+    const json = await res.json();
+    setStaged({ attacks: json.attacks, woundRolls: [], wounds: [], total: 0, showHits: true });
+  }
+
+  async function rollWounds(){
+    if (!staged.attacks || staged.attacks.length === 0) {
+      return;
+    }
+    const hits = staged.attacks.filter(v => v >= hitThreshold);
+    if (hits.length === 0) {
+      alert('No hits to wound! Roll Attacks first or increase the hit threshold.');
+      return;
+    }
+    const res = await fetch('/dice/wounds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hits: hits, wound_threshold: woundThreshold })
+    });
+    const json = await res.json();
+    const newStaged = { attacks: staged.attacks, woundRolls: json.wound_rolls, wounds: json.wounds, total: json.saves_required, showHits: true };
+    setStaged(newStaged);
+    setHistory((h) => [
+      { mode: 'staged', attacks: newStaged.attacks, wounds: newStaged.wounds, total: newStaged.total, ts: Date.now() },
+      ...h,
+    ].slice(0,50));
+  }
+
+  async function rollBoth(){
+    const res = await fetch('/dice/staged_roll', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count: count, hit_threshold: hitThreshold, wound_threshold: woundThreshold })
+    });
+    const json = await res.json();
+    const newStaged = { attacks: json.attacks, woundRolls: json.wound_rolls, wounds: json.wounds, total: json.saves_required, showHits: true };
+    setStaged(newStaged);
+    setHistory((h) => [
+      { mode: 'staged', attacks: newStaged.attacks, wounds: newStaged.wounds, total: newStaged.total, ts: Date.now() },
+      ...h,
+    ].slice(0,50));
+  }
+
+  function splitByThreshold(values, threshold) {
+    const sorted = [...values].sort((a, b) => b - a);
+    const successes = sorted.filter(v => v >= threshold);
+    const failures = sorted.filter(v => v < threshold);
+    return { successes, failures, sorted };
+  }
+
+  const sortedRolls = result && result.rolls ? [...result.rolls].sort((a, b) => b - a) : [];
+  const [history, setHistory] = useState([]);
+
+  return (
+    <div className="dw-container">
+      <div className="dw-top">
+        <h1 style={{ margin: 0 }}>diceWise</h1>
+        <div className="dw-controls">
+          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <span className="muted">Count</span>
+            <input
+              className="dw-input"
+              type="number"
+              min="1"
+              value={count}
+              onChange={(e) => setCount(Math.max(1, Number(e.target.value || 1)))}
+            />
+          </label>
+
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span className="muted">Hit ≥</span>
+            <input className="dw-input" type="number" min="1" max="6" value={hitThreshold} onChange={(e)=>setHitThreshold(Math.max(1, Math.min(6, Number(e.target.value||3))))} />
+          </label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span className="muted">Wound ≥</span>
+            <input className="dw-input" type="number" min="1" max="6" value={woundThreshold} onChange={(e)=>setWoundThreshold(Math.max(1, Math.min(6, Number(e.target.value||3))))} />
+          </label>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={rollAttacks} className="dw-btn">Roll Attacks</button>
+            <button onClick={rollWounds} className="dw-btn">Roll Wounds</button>
+            <button onClick={rollBoth} className="dw-btn">Roll Both</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="dw-main">
+        <div className="dw-dice">
+          {staged.attacks && staged.attacks.length > 0 ? (
+            // staged/manual flow
+            <>
+              <div style={{ marginBottom: 12 }} className="muted">Attacks</div>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                {(() => {
+                  const { successes: sHits, failures: fHits } = splitByThreshold(staged.attacks, hitThreshold);
+                  return (
+                    <>
+                      {sHits.map((v, i) => (
+                        <div key={`s-${i}`} className="die" style={{ background: 'linear-gradient(180deg,#1f7a4a,#16683e)', boxShadow: '0 8px 20px rgba(16,128,72,0.18)' }}>
+                          {DICE_GLYPHS[v] || v}
+                        </div>
+                      ))}
+                      {sHits.length > 0 && fHits.length > 0 && (
+                        <div style={{ width: 3, height: 72, background: '#ef4444', margin: '0 8px' }} />
+                      )}
+                      {fHits.map((v, i) => (
+                        <div key={`f-${i}`} className="die">{DICE_GLYPHS[v] || v}</div>
+                      ))}
+                    </>
+                  );
+                })()}
+              </div>
+
+              <div style={{ marginTop: 14, marginBottom: 6 }} className="muted">Wounds</div>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                {staged.woundRolls && staged.woundRolls.length === 0 ? (
+                  <div className="muted">No wound rolls (no hits)</div>
+                ) : (
+                  (() => {
+                    const { successes: sWounds, failures: fWounds } = splitByThreshold(staged.woundRolls || [], woundThreshold);
+                    return (
+                      <>
+                        {sWounds.map((v, i) => (
+                          <div key={`ws-${i}`} className="die" style={{ fontSize: 36, width: 56, height: 56, background: 'linear-gradient(180deg,#1f7a4a,#16683e)' }}>{DICE_GLYPHS[v] || v}</div>
+                        ))}
+                        {sWounds.length > 0 && fWounds.length > 0 && (
+                          <div style={{ width: 3, height: 56, background: '#ef4444', margin: '0 8px' }} />
+                        )}
+                        {fWounds.map((v, i) => (
+                          <div key={`wf-${i}`} className="die" style={{ fontSize: 36, width: 56, height: 56 }}>{DICE_GLYPHS[v] || v}</div>
+                        ))}
+                      </>
+                    );
+                  })()
+                )}
+              </div>
+
+              <div className="dw-total">Saves Required: {staged.total}</div>
+            </>
+          ) : result ? (
+            <>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                {sortedRolls.map((v, i) => (
+                  <div key={i} className="die" aria-label={`die-${v}`}>
+                    {DICE_GLYPHS[v] || v}
+                  </div>
+                ))}
+              </div>
+              <div className="dw-total">Total: {result.total}</div>
+            </>
+          ) : (
+            <div className="muted">Roll some dice to see results</div>
+          )}
+        </div>
+
+        <aside className="dw-history">
+          <h3 style={{ marginTop: 0 }}>History</h3>
+          {history.length === 0 ? (
+            <div className="muted">No rolls yet</div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {history.map((h, idx) => (
+                <div key={h.ts + idx} className="history-item">
+                  {(h.mode === 'dependent' || h.mode === 'staged') ? (
+                    <>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        {[...h.attacks].sort((a,b)=>b-a).map((v,i)=> (
+                          <span key={i} className="muted" style={{ fontSize: 18 }}>{DICE_GLYPHS[v] || v}</span>
+                        ))}
+                      </div>
+                      <div className="history-total">{h.total}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="history-rolls">
+                        {[...h.rolls].sort((a,b)=>b-a).map((v,i)=> (
+                          <span key={i} className="muted" style={{ fontSize: 20 }}>{DICE_GLYPHS[v] || v}</span>
+                        ))}
+                      </div>
+                      <div className="history-total">{h.total}</div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

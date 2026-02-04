@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>diceWise — D6 Roller</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>
+      body { font-family: Arial, sans-serif; margin: 2rem; }
+      input[type=number]{ width:4rem }
+      .result { margin-top:1rem; font-weight:600 }
+    </style>
+  </head>
+  <body>
+    <div id="dice-root"></div>
+    <%= javascript_include_tag "application", "data-turbo-track": "reload", defer: true %>
+  </body>
+</html>

@@ -1,0 +1,261 @@
+import React, { useState } from "react";
+
+const DICE_GLYPHS = {
+  1: "\u2680",
+  2: "\u2681",
+  3: "\u2682",
+  4: "\u2683",
+  5: "\u2684",
+  6: "\u2685",
+};
+
+export default function DiceApp() {
+  const [count, setCount] = useState(1);
+  const [result, setResult] = useState(null);
+  const [hitThreshold, setHitThreshold] = useState(3);
+  const [woundThreshold, setWoundThreshold] = useState(3);
+  const [staged, setStaged] = useState({ attacks: [], woundRolls: [], wounds: [], total: 0, showHits: false });
+  const [history, setHistory] = useState([]);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [alert, setAlert] = useState(null);
+
+  // Get CSRF token from meta tag
+  const getCsrfToken = () => {
+    const token = document.querySelector('meta[name="csrf-token"]');
+    return token ? token.getAttribute('content') : '';
+  };
+
+  async function rollAttacks(){
+    const res = await fetch(`/dice/attack?count=${count}`);
+    const json = await res.json();
+    setStaged({ attacks: json.attacks, woundRolls: [], wounds: [], total: 0, showHits: true });
+  }
+
+  async function rollWounds(){
+    if (!staged.attacks || staged.attacks.length === 0) {
+      return;
+    }
+    if (staged.woundRolls && staged.woundRolls.length > 0) {
+      setAlert({ type: 'confirm', message: 'Wounds already rolled. Roll again to replace?', onConfirm: () => { proceedRollWounds(); setAlert(null); }, onCancel: () => setAlert(null) });
+      return;
+    }
+    proceedRollWounds();
+  }
+
+  async function proceedRollWounds(){
+    const hits = staged.attacks.filter(v => v >= hitThreshold);
+    if (hits.length === 0) {
+      setAlert({ type: 'alert', message: 'No hits to wound! Roll Attacks first or increase the hit threshold.', onClose: () => setAlert(null) });
+      return;
+    }
+    const res = await fetch('/dice/wounds', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': getCsrfToken()
+      },
+      body: JSON.stringify({ hits: hits, wound_threshold: woundThreshold })
+    });
+    const json = await res.json();
+    const newStaged = { attacks: staged.attacks, woundRolls: json.wound_rolls, wounds: json.wounds, total: json.saves_required, showHits: true };
+    setStaged(newStaged);
+    setHistory((h) => [
+      { mode: 'staged', attacks: newStaged.attacks, wounds: newStaged.wounds, total: newStaged.total, ts: Date.now() },
+      ...h,
+    ].slice(0,50));
+  }
+
+  async function rollBoth(){
+    const res = await fetch('/dice/staged_roll', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': getCsrfToken()
+      },
+      body: JSON.stringify({ count: count, hit_threshold: hitThreshold, wound_threshold: woundThreshold })
+    });
+    const json = await res.json();
+    const newStaged = { attacks: json.attacks, woundRolls: json.wound_rolls, wounds: json.wounds, total: json.saves_required, showHits: true };
+    setStaged(newStaged);
+    setHistory((h) => [
+      { mode: 'staged', attacks: newStaged.attacks, wounds: newStaged.wounds, total: newStaged.total, ts: Date.now() },
+      ...h,
+    ].slice(0,50));
+  }
+
+  function splitByThreshold(values, threshold) {
+    const sorted = [...values].sort((a, b) => b - a);
+    const successes = sorted.filter(v => v >= threshold);
+    const failures = sorted.filter(v => v < threshold);
+    return { successes, failures, sorted };
+  }
+
+  const sortedRolls = result && result.rolls ? [...result.rolls].sort((a, b) => b - a) : [];
+
+  return (
+    <div className="dw-container">
+      <h1 style={{ margin: '0 0 14px 0' }}>diceWise</h1>
+      <div className="dw-top">
+        <div className="dw-controls">
+          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <span className="muted">Attacks</span>
+            <input
+              className="dw-input"
+              type="number"
+              min="1"
+              value={count}
+              onChange={(e) => setCount(Math.max(1, Number(e.target.value || 1)))}
+            />
+          </label>
+
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span className="muted">Hit ≥</span>
+            <input className="dw-input" type="number" min="1" max="6" value={hitThreshold} onChange={(e)=>setHitThreshold(Math.max(1, Math.min(6, Number(e.target.value||3))))} />
+          </label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span className="muted">Wound ≥</span>
+            <input className="dw-input" type="number" min="1" max="6" value={woundThreshold} onChange={(e)=>setWoundThreshold(Math.max(1, Math.min(6, Number(e.target.value||3))))} />
+          </label>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={rollAttacks} className="dw-btn">Roll Attacks</button>
+            <button onClick={rollWounds} className="dw-btn">Roll Wounds</button>
+            <button onClick={rollBoth} className="dw-btn">Roll Both</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="dw-main">
+        <div className="dw-dice">
+          {staged.attacks && staged.attacks.length > 0 ? (
+            <>
+              <div style={{ marginBottom: 12 }} className="muted">Hits</div>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                {(() => {
+                  const { successes: sHits, failures: fHits } = splitByThreshold(staged.attacks, hitThreshold);
+                  return (
+                    <>
+                      {sHits.map((v, i) => (
+                        <div key={`s-${i}`} className="die" style={{ background: 'linear-gradient(180deg,#1f7a4a,#16683e)', boxShadow: '0 8px 20px rgba(16,128,72,0.18)' }}>
+                          {DICE_GLYPHS[v] || v}
+                        </div>
+                      ))}
+                      {sHits.length > 0 && fHits.length > 0 && (
+                        <div style={{ width: 3, height: 72, background: '#ef4444', margin: '0 8px' }} />
+                      )}
+                      {fHits.map((v, i) => (
+                        <div key={`f-${i}`} className="die">{DICE_GLYPHS[v] || v}</div>
+                      ))}
+                    </>
+                  );
+                })()}
+              </div>
+
+              <div style={{ marginTop: 14, marginBottom: 6 }} className="muted">Wounds</div>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                {staged.woundRolls && staged.woundRolls.length === 0 ? (
+                  <div className="muted">No wound rolls (no hits)</div>
+                ) : (
+                  (() => {
+                    const { successes: sWounds, failures: fWounds } = splitByThreshold(staged.woundRolls || [], woundThreshold);
+                    return (
+                      <>
+                        {sWounds.map((v, i) => (
+                          <div key={`ws-${i}`} className="die" style={{ fontSize: 36, width: 56, height: 56, background: 'linear-gradient(180deg,#1f7a4a,#16683e)' }}>{DICE_GLYPHS[v] || v}</div>
+                        ))}
+                        {sWounds.length > 0 && fWounds.length > 0 && (
+                          <div style={{ width: 3, height: 56, background: '#ef4444', margin: '0 8px' }} />
+                        )}
+                        {fWounds.map((v, i) => (
+                          <div key={`wf-${i}`} className="die" style={{ fontSize: 36, width: 56, height: 56 }}>{DICE_GLYPHS[v] || v}</div>
+                        ))}
+                      </>
+                    );
+                  })()
+                )}
+              </div>
+
+              <div className="dw-total">Saves Required: {staged.total}</div>
+            </>
+          ) : result ? (
+            <>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                {sortedRolls.map((v, i) => (
+                  <div key={i} className="die" aria-label={`die-${v}`}>
+                    {DICE_GLYPHS[v] || v}
+                  </div>
+                ))}
+              </div>
+              <div className="dw-total">Total: {result.total}</div>
+            </>
+          ) : (
+            <div className="muted">Roll some dice to see results</div>
+          ) }
+        </div>
+
+        {historyOpen ? (
+          <aside className="dw-history">
+            <button onClick={() => setHistoryOpen(false)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0, marginTop: 0, fontSize: '1em', fontWeight: 600, width: '100%', textAlign: 'left' }}>
+              <h3 style={{ margin: 0, display: 'inline' }}>History ▼</h3>
+            </button>
+            <>
+              {history.length === 0 ? (
+                <div className="muted">No rolls yet</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {history.map((h, idx) => (
+                    <div key={h.ts + idx} className="history-item">
+                      {(h.mode === 'dependent' || h.mode === 'staged') ? (
+                        <>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            {[...h.attacks].sort((a,b)=>b-a).map((v,i)=> (
+                              <span key={i} className="muted" style={{ fontSize: 18 }}>{DICE_GLYPHS[v] || v}</span>
+                            ))}
+                          </div>
+                          <div className="history-total">{h.total}</div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="history-rolls">
+                            {[...h.rolls].sort((a,b)=>b-a).map((v,i)=> (
+                              <span key={i} className="muted" style={{ fontSize: 20 }}>{DICE_GLYPHS[v] || v}</span>
+                            ))}
+                          </div>
+                          <div className="history-total">{h.total}</div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          </aside>
+        ) : (
+          <div style={{ padding: '12px', textAlign: 'right' }}>
+            <button onClick={() => setHistoryOpen(true)} style={{ background: '#7c3aed', border: 'none', color: '#fff', padding: '8px 12px', borderRadius: 8, cursor: 'pointer', fontSize: '1.2em', fontWeight: 600, boxShadow: '0 4px 12px rgba(124,58,237,0.3)' }}>
+              ▶ History
+            </button>
+          </div>
+        )}
+      </div>
+
+      {alert && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: '#0b1220', padding: 20, borderRadius: 12, boxShadow: '0 8px 30px rgba(2,6,23,0.6)', maxWidth: 400, textAlign: 'center' }}>
+            <p style={{ margin: '0 0 16px 0', color: '#e6eef8' }}>{alert.message}</p>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+              {alert.type === 'confirm' ? (
+                <>
+                  <button onClick={alert.onConfirm} className="dw-btn">Yes</button>
+                  <button onClick={alert.onCancel} className="dw-btn">No</button>
+                </>
+              ) : (
+                <button onClick={alert.onClose} className="dw-btn">OK</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

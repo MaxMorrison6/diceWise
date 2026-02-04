@@ -1,0 +1,5 @@
+source 'https://rubygems.org'
+
+ruby RUBY_VERSION if defined?(RUBY_VERSION)
+
+gem 'rails', '~> 7.1'

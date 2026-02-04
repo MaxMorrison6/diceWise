@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>diceWise — D6 Roller</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>
+      body { font-family: Arial, sans-serif; margin: 2rem; }
+      input[type=number]{ width:4rem }
+      .result { margin-top:1rem; font-weight:600 }
+    </style>
+  </head>
+  <body>
+    <h1>diceWise — D6 Roller</h1>
+    <label>Dice count: <input id="count" type="number" min="1" value="1"></label>
+    <button id="roll">Roll</button>
+    <div class="result" id="result"></div>
+    <div id="dice-root"></div>
+    <%= javascript_include_tag "application", "data-turbo-track": "reload", defer: true %>
+
+    <script>
+      async function doRoll(){
+        const count = document.getElementById('count').value || 1
+        const res = await fetch(`/dice/roll?count=${encodeURIComponent(count)}`)
+        const json = await res.json()
+        document.getElementById('result').textContent =
+          `Rolls: ${json.rolls.join(', ')} — Total: ${json.total}`
+      }
+      document.getElementById('roll').addEventListener('click', doRoll)
+    </script>
+  </body>
+</html>
